@@ -182,7 +182,7 @@ fn steam_libs() -> Vec<PathBuf> {
     let Some(root) = reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath") else { return vec![] };
     let mut libs = vec![PathBuf::from(&root)];
     if let Ok(t) = std::fs::read_to_string(PathBuf::from(&root).join("steamapps/libraryfolders.vdf")) {
-        libs.extend(vdf(&t, "path").into_iter().map(|p| PathBuf::from(p.replace("\\\\", "\\"))));
+        libs.extend(vdf(&t, "path").into_iter().map(PathBuf::from));
     }
     let mut seen = std::collections::HashSet::new();
     libs.retain(|p| seen.insert(p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()));
@@ -204,7 +204,7 @@ pub fn steam() -> Vec<App> {
                 let remove = Remove::Steam(id.to_string());
                 let id = format!("{STEAM}{id}");
                 if !name.starts_with("Steamworks") && !out.iter().any(|a| a.id == id) {
-                    out.push(App { id, name: name.to_string(), place, remove, ..Default::default() });
+                    out.push(App { id, name: name.clone(), place, remove, ..Default::default() });
                 }
             }
         }

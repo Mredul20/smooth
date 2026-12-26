@@ -123,17 +123,28 @@ pub fn contributions(html: &str) -> Vec<(Date, u8, u32)> {
 }
 
 /// `"key" "value"` pairs anywhere in a Valve KeyValues file.
-pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
+pub fn vdf(text: &str, key: &str) -> Vec<String> {
     text.lines()
         .filter_map(|l| {
-            let mut q = l.split('"');
-            q.next()?;
-            let k = q.next()?;
-            q.next()?;
-            let v = q.next()?;
+            let (k, rest) = quoted(l)?;
+            let (v, _) = quoted(rest)?;
             k.eq_ignore_ascii_case(key).then_some(v)
         })
         .collect()
+}
+/// The next text in quotes, and what follows it. Inside, `\"` is a quote and `\\` a backslash.
+fn quoted(s: &str) -> Option<(String, &str)> {
+    let s = &s[s.find('"')? + 1..];
+    let mut out = String::new();
+    let mut chars = s.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '"' => return Some((out, &s[i + 1..])),
+            '\\' => out.push(chars.next_if(|n| matches!(n.1, '"' | '\\')).map_or(c, |n| n.1)),
+            _ => out.push(c),
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -167,5 +178,8 @@ mod tests {
     #[test]
     fn reads_steam() {
         assert_eq!(vdf("\"AppState\"\n{\n\t\"appid\"\t\t\"322170\"\n\t\"name\"\t\t\"Geometry Dash\"\n}", "name"), ["Geometry Dash"]);
+        // Steam writes a quote in a name as `\"`.
+        assert_eq!(vdf(r#" "name"  "\"Glow Ball\" - The billiard puzzle game""#, "name"), ["\"Glow Ball\" - The billiard puzzle game"]);
+        assert_eq!(vdf(r#" "path"  "D:\\Steam Library""#, "path"), [r"D:\Steam Library"]);
     }
 }
