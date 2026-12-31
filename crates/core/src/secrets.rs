@@ -40,10 +40,10 @@ pub fn looks_secret(text: &str) -> bool {
     private_key(head) || words.flat_map(|w| w.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)))).any(key) || bearer(head) || given(head)
 }
 
-/// The beginning of a private key, with something behind it.
+/// The beginning of a private key, with something behind it. A certificate or other parts can come before it.
 fn private_key(t: &str) -> bool {
-    let Some((_, t)) = t.split_once("-----BEGIN ") else { return false };
-    t.split_once("PRIVATE KEY").is_some_and(|(kind, rest)| kind.len() < 24 && rest.chars().filter(char::is_ascii_alphanumeric).nth(63).is_some())
+    let key = |part: &str| part.split_once("PRIVATE KEY").is_some_and(|(kind, rest)| kind.len() < 24 && rest.chars().filter(char::is_ascii_alphanumeric).nth(63).is_some());
+    t.split("-----BEGIN ").skip(1).any(key)
 }
 
 /// Letters with digits among them, and not the same few over and over, as in an example.
@@ -123,6 +123,9 @@ mod tests {
             format!("Send the bearer token along, as in\nAuthorization: Bearer {}", made("", 32)),
             "password: Summer2026!".into(),
             format!("-----BEGIN OPENSSH {} KEY-----\n{}\n", "PRIVATE", made("b3Bl", 100)),
+            // Behind something that may be seen: its parameters, or the certificate.
+            format!("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n-----BEGIN EC {} KEY-----\n{}\n", "PRIVATE", made("MHcC", 100)),
+            format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n-----BEGIN {} KEY-----\n{}\n", made("MIID", 100), "PRIVATE", made("MIIE", 100)),
         ] {
             assert!(looks_secret(&t), "{t}");
         }
